@@ -48,7 +48,7 @@ class AuthController extends Controller
 
         if ($user && Hash::check($request->password, $user->password)) {
             Auth::login($user);
-            return redirect('/mahasiswa'); 
+            return redirect('/dashboard'); 
         }
 
         return back()->withErrors([
