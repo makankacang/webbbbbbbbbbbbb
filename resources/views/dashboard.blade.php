@@ -128,6 +128,18 @@
             border-color: #00bcd4 !important; box-shadow: 0 0 15px rgba(0, 188, 212, 0.3) !important; 
         }
 
+        .form-select option {
+            background-color: #0d1a1d !important;
+            color: #e0f0f0 !important;
+        }
+
+        .form-select option:hover,
+        .form-select option:checked {
+            background-color: #00bcd4 !important;
+            color: #0d1a1d !important;
+        }
+
+
         .text-neon-cyan { color: #00bcd4; text-shadow: 0 0 5px rgba(0, 188, 212, 0.3); }
 
         /* 8. UTILS */
@@ -191,12 +203,29 @@
                             </div>
                             
                             <div class="col-detail" style="flex-grow: 1; color: rgba(224, 240, 240, 0.7); font-size: 0.95rem;">
-                                @if($data->tipe_data == 'Objek')
-                                    <span class="text-muted italic">ID: {{ $data->detail['key'] ?? '-' }}</span>
+                            @php
+                                $detail = $data->detail;
+                                if (is_string($detail)) {
+                                    $decoded = json_decode($detail, true);
+                                    if (json_last_error() === JSON_ERROR_NONE) $detail = $decoded;
+                                }
+                            @endphp
+
+                            @if($data->tipe_data == 'Objek' || is_array($detail))
+                                @if(is_array($detail) && count($detail) > 0)
+                                    @foreach(array_slice($detail, 0, 3) as $k => $v)
+                                        <span class="me-2" style="color:#00bcd4;">{{ $k }}</span>
+                                        <span class="text-white me-3">{{ is_array($v) ? '{...}' : $v }}</span>
+                                    @endforeach
+                                    @if(count($detail) > 3)
+                                        <span class="text-muted">+{{ count($detail) - 3 }} lagi</span>
+                                    @endif
                                 @else
-                                    <strong>{{ $data->detail['value'] ?? '-' }}</strong> 
-                                    <small class="ms-2 opacity-50">({{ $data->detail['key'] ?? '-' }})</small>
+                                    <span class="text-muted fst-italic">{ kosong }</span>
                                 @endif
+                            @else
+                                <strong>{{ $detail ?? '-' }}</strong>
+                            @endif
                             </div>
                             
                             <div style="width: 100px;" class="d-flex gap-2 justify-content-end">
@@ -289,6 +318,7 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     
     <script>
+        let currentPath = "";
         const modal1 = new bootstrap.Modal(document.getElementById('modalPilihan'));
         const modal2 = new bootstrap.Modal(document.getElementById('modalDetail'));
         const mainContentArea = document.getElementById('main-content-area');
@@ -297,11 +327,10 @@
 
         // --- NAVIGATION LOGIC ---
         function loadObjectDetail(nama) {
+            currentPath = nama; // <-- simpan path aktif
             mainContentArea.style.opacity = '0.3';
             mainLoader.style.display = 'block';
             navInfo.style.display = 'block';
-
-            // Animasi transisi URL
             window.history.pushState({}, '', `/dashboard/${nama}`);
 
             fetch(`/dashboard/content/${nama}`)
@@ -318,6 +347,7 @@
         }
 
         function loadMainTable() {
+            currentPath = "";
             window.location.href = "/dashboard";
         }
 
@@ -330,7 +360,9 @@
 
         function bukaModalTambah() {
             document.getElementById('formSimpanRekap').action = "{{ route('dashboard.store') }}"; 
-            document.getElementById('methodContainer').innerHTML = ""; 
+
+            document.getElementById('methodContainer').innerHTML = 
+                `<input type="hidden" name="current_path" value="${currentPath}">`;
             document.getElementById('titleModal1').innerText = "Tambah Data Baru";
             resetForm();
             forceCleanup();
@@ -387,7 +419,27 @@
             const val2 = document.getElementById('inputField2').value;
 
             if(!val2 || (tipe !== "Objek" && !val1)) return alert("Harap isi semua detail!");
-            document.getElementById('formSimpanRekap').submit(); 
+
+            const form = document.getElementById('formSimpanRekap');
+            const formData = new FormData(form);
+
+            fetch("{{ route('dashboard.store') }}", {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: formData
+            })
+            .then(res => {
+                if (res.redirected || res.ok) {
+                    modal2.hide();
+                    forceCleanup();
+                    if (currentPath) {
+                        loadObjectDetail(currentPath); // reload konten AJAX
+                    } else {
+                        window.location.href = "/dashboard";
+                    }
+                }
+            })
+            .catch(err => alert("Gagal menyimpan: " + err));
         }
 
         function persiapanEdit(btn, id) {

@@ -26,6 +26,13 @@ class DashboardController extends Controller
         
         $detailArray = $data->detail ?? [];
 
+        if (is_string($detailArray)) {
+            $detailArray = json_decode($detailArray, true) ?? [];
+        }
+        if (is_object($detailArray)) {
+            $detailArray = (array) $detailArray;
+        }
+
         $currentData = $internalPath 
             ? data_get($detailArray, $internalPath) 
             : $detailArray;
@@ -58,10 +65,25 @@ class DashboardController extends Controller
             $data = DashboardData::where('nama_data', $rootName)->firstOrFail();
             
             // Ambil salinan data sebagai array murni
-            $tempDetail = $data->detail ?? [];
+           $tempDetail = $data->detail ?? [];
 
+            if (is_string($tempDetail)) {
+                $decoded = json_decode($tempDetail, true);
+                $tempDetail = (json_last_error() === JSON_ERROR_NONE && is_array($decoded))
+                    ? $decoded
+                    : []; // kalau string biasa (bukan JSON), init jadi array kosong
+            }
+            if (is_object($tempDetail)) {
+                $tempDetail = (array) $tempDetail;
+            }
             $newKey = $request->nama_data;
-            $newValue = ($request->tipe_data == 'Objek') ? [] : $request->input('value', '');
+            if ($request->tipe_data == 'Objek') {
+                $newValue = [];
+            } elseif ($request->tipe_data == 'Integer (Int)') {
+                $newValue = (int) $request->input('value', 0);
+            } else {
+                $newValue = $request->input('value', '');
+            }
             
             $fullInternalPath = $internalPath ? $internalPath . '.' . $newKey : $newKey;
 
@@ -77,7 +99,7 @@ class DashboardController extends Controller
                 'detail' => $tempDetail
             ]);
 
-            return redirect("/dashboard/$currentPath")->with('success', 'Data berhasil ditambahkan!');
+            return redirect()->back()->with('success', 'Data berhasil ditambahkan!');
         } else {
             DashboardData::create([
                 'nama_data' => $request->nama_data,
